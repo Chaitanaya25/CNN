@@ -112,4 +112,40 @@ export class SpamModel {
       svmDecision: dec,
     };
   }
+
+  /**
+   * Split the message into plain and highlighted pieces. A piece is highlighted when it is
+   * a word of one of the given terms (bigrams light up both words).
+   */
+  segments(text: string, hits: TermHit[]): { text: string; kind: "spam" | "ham" | null }[] {
+    const lower = this.m.tokenizer.lowercase ? text.toLowerCase() : text;
+    if (lower.length !== text.length || hits.length === 0) return [{ text, kind: null }];
+    const toks: { w: string; s: number; e: number }[] = [];
+    const re = new RegExp(TOKEN_RE.source, "gu");
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(lower))) {
+      if (!this.stop.has(m[0])) toks.push({ w: m[0], s: m.index, e: m.index + m[0].length });
+    }
+    const mark = new Array<"spam" | "ham" | null>(text.length).fill(null);
+    for (const h of hits) {
+      const words = h.term.split(" ");
+      const kind = h.weight > 0 ? "spam" : "ham";
+      for (let i = 0; i + words.length <= toks.length; i++) {
+        if (words.every((w, k) => toks[i + k].w === w)) {
+          for (let k = 0; k < words.length; k++) {
+            for (let c = toks[i + k].s; c < toks[i + k].e; c++) if (mark[c] === null) mark[c] = kind;
+          }
+        }
+      }
+    }
+    const out: { text: string; kind: "spam" | "ham" | null }[] = [];
+    let start = 0;
+    for (let c = 1; c <= text.length; c++) {
+      if (c === text.length || mark[c] !== mark[start]) {
+        out.push({ text: text.slice(start, c), kind: mark[start] });
+        start = c;
+      }
+    }
+    return out;
+  }
 }
