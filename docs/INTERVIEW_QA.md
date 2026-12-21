@@ -3,7 +3,7 @@
 Numbers are from the shipped run (`public/models/metrics.json`).
 
 **1. Summarise the project in 30 seconds.**
-Two small models from my internship: a CNN for handwritten digits (98.06% on 360 held-out images) and a TF-IDF spam classifier with Naive Bayes and a linear SVM (about 98.4% accuracy). I trained them in Python, exported the weights to JSON, and rewrote inference in TypeScript so the whole thing runs in the browser with no backend.
+Two small models from my internship: a CNN for handwritten digits (99.17% on 360 held-out images) and a TF-IDF spam classifier with Naive Bayes and a linear SVM (about 98.4% accuracy). I trained them in Python, exported the weights to JSON, and rewrote inference in TypeScript so the whole thing runs in the browser with no backend.
 
 **2. Why the UCI 8×8 digits and not MNIST?**
 It is what the internship brief used, it trains in seconds on a CPU, and it makes the architecture easy to reason about (35,914 parameters). The cost is that it is an easier, tiny problem, so I say plainly on the results page that 98% here is not comparable with MNIST.
@@ -51,10 +51,10 @@ I tested it. I turned the 360 test digits into larger dark-on-light images, ran 
 It is a sanity check on synthetic upscaled versions of the dataset's own images, not a benchmark on real photos. Real handwriting photos will do worse, which is why the UI says so and shows "Not sure" below 60% confidence.
 
 **17. What are the main weaknesses of the digit model?**
-Tiny input resolution, small training set (1,437 images), no data augmentation, and a distribution shift between 8×8 UCI scans and phone photos. The confusion matrix shows its few mistakes are on 8s.
+Tiny input resolution, small training set (1,437 images), and a distribution shift between 8×8 UCI scans and phone photos. The confusion matrix shows its few mistakes are on 8s.
 
 **18. How would you improve it?**
-Augment with shifts and rotations, train on a larger dataset such as MNIST resized or a mixture, calibrate probabilities, and evaluate on real photos I collect and label myself.
+Train on a larger dataset such as MNIST resized or a mixture, calibrate probabilities, and evaluate on real photos I collect and label myself.
 
 **19. How did you keep results reproducible?**
 Seeds for Python, NumPy and TensorFlow; `random_state=42` for splits; pinned configuration in the script. The shipped numbers come from a script run, never typed by hand, and the app reads them from `metrics.json`.
@@ -71,5 +71,5 @@ The charts are a few polylines and a grid. Hand-written SVG renders on the serve
 **23. How is the app deployed?**
 Static Next.js pages plus JSON in `public/`. Vercel runs `npm install && npm run build`. No environment variables, database or API routes, and the generated model files are committed.
 
-**24. What is the one thing you would double-check before trusting these numbers?**
+**26. What is the one thing you would double-check before trusting these numbers?**
 Repeat the split with several seeds or use cross-validation, because 360 digits and 149 spam test messages give wide error bars.

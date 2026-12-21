@@ -58,6 +58,7 @@ export function SpamCheck() {
   const [error, setError] = useState("");
   const [out, setOut] = useState<Out | null>(null);
   const model = useRef<SpamModel | null>(null);
+  const outRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { loadSpamSamples().then(setSamples).catch(() => setSamples([])); }, []);
 
@@ -70,6 +71,12 @@ export function SpamCheck() {
       const result = m.score(t, 6);
       setOut({ result, text: t, nbSegs: m.segments(t, result.nb.terms), svmSegs: m.segments(t, result.svm.terms) });
       setPhase("idle"); setError("");
+      requestAnimationFrame(() => {
+        const el = outRef.current;
+        if (el && el.getBoundingClientRect().top > window.innerHeight * 0.6) {
+          el.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+        }
+      });
     } catch (e) {
       setOut(null); setPhase("error");
       setError(e instanceof Error ? e.message : "Could not load the spam model.");
@@ -86,7 +93,7 @@ export function SpamCheck() {
     <div className="@container">
       <label htmlFor="spam-text" className="label block">Message</label>
       <textarea
-        id="spam-text" value={text} rows={5}
+        id="spam-text" value={text} rows={6}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void check(); } }}
         placeholder="Paste a text message here"
@@ -105,10 +112,10 @@ export function SpamCheck() {
             <button type="button" className="chip border-transparent underline" onClick={() => setShift((s) => s + 6)}>More</button>
           )}
         </div>
-        <ul className="mt-2 flex flex-wrap gap-1.5">
+        <ul className="mt-2 grid gap-1.5 sm:flex sm:flex-wrap">
           {chips.map((s) => (
             <li key={s.id}>
-              <button type="button" className="chip max-w-[15rem] truncate text-left" title={s.text}
+              <button type="button" className="chip w-full text-left sm:w-auto sm:max-w-[15rem] sm:truncate" title={s.text}
                 onClick={() => { setText(s.text); void check(s.text); }}>
                 <span className="text-mute">{s.label}</span> · {s.text.length > 26 ? s.text.slice(0, 26).trimEnd() + "…" : s.text}
               </button>
@@ -118,7 +125,7 @@ export function SpamCheck() {
         </ul>
       </div>
 
-      <div aria-live="polite" className="mt-6 border-t border-rule pt-5">
+      <div ref={outRef} aria-live="polite" className="scroll-mt-4 mt-6 border-t border-rule pt-5">
         {phase === "loading" && (
           <div role="status" className="max-w-xs">
             <p className="num text-sm">Loading the spam models (about 390 KB)…</p>

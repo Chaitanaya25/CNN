@@ -17,6 +17,8 @@ os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 
 import numpy as np
 import tensorflow as tf
+from scipy import ndimage as ndi
+from strokes import make as make_strokes
 from sklearn.datasets import load_digits
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, TfidfVectorizer
 from sklearn.metrics import (accuracy_score, confusion_matrix, f1_score,
@@ -72,6 +74,39 @@ def train_digits():
         X, y, idx, test_size=0.2, stratify=y, random_state=SEED)
     print(f"digits: train {len(y_tr)}, test {len(y_te)}")
 
+    # 10% of the training split is held out (un-augmented) for validation, as validation_split=0.1 did.
+    n_val = int(round(len(y_tr) * 0.1))
+    X_fit, y_fit = X_tr[:-n_val], y_tr[:-n_val]
+    X_val, y_val = X_tr[-n_val:], y_tr[-n_val:]
+
+    # Light augmentation of the fitting images only (never val or test): small rotations, scale,
+    # shear, 1px shifts and stroke thickening. Hand-drawn digits are far more varied than the
+    # 1,437 scanned ones; without this, an open-top 4 drawn on a phone gets read as a 9.
+    rng = np.random.default_rng(SEED)
+    COPIES = 30
+
+    def augment(img):
+        a = rng.uniform(-0.25, 0.25)
+        sx, sy, sh = rng.uniform(0.8, 1.25), rng.uniform(0.85, 1.15), rng.uniform(-0.2, 0.2)
+        m = np.array([[np.cos(a) / sy, -np.sin(a) / sy + sh], [np.sin(a) / sx, np.cos(a) / sx]])
+        c = np.array([3.5, 3.5])
+        out = ndi.affine_transform(img, m, offset=c - m @ c + rng.uniform(-1, 1, 2), order=1, mode="constant")
+        r = rng.random()
+        if r < 0.30:
+            out = ndi.grey_dilation(out, size=(2, 2))
+        elif r < 0.45:
+            out = ndi.gaussian_filter(out, 0.5)
+        mx = out.max()
+        return (out / mx if mx > 0 else out).clip(0, 1).astype(np.float32)
+
+    # Plus synthetic stroke-drawn digits (see strokes.py): 26 hand-written styles, rendered the
+    # same way the UCI digits were produced (32x32 bitmap, 4x4 block sums).
+    SYN_PER_STYLE = 100
+    X_syn, y_syn = make_strokes(rng, SYN_PER_STYLE)
+    X_aug = np.concatenate([X_fit] + [np.stack([augment(i[..., 0])[..., None] for i in X_fit]) for _ in range(COPIES)] + [X_syn])
+    y_aug = np.concatenate([y_fit] * (COPIES + 1) + [y_syn])
+    print(f"digits: fitting on {len(y_aug)} images ({len(y_fit)} real + {COPIES} augmented copies + {len(y_syn)} synthetic), validating on {n_val}")
+
     model = keras.Sequential([
         layers.Input(shape=(8, 8, 1)),
         layers.Conv2D(32, (3, 3), activation="relu", padding="same"),
@@ -87,8 +122,8 @@ def train_digits():
                   metrics=["accuracy"])
     n_params = model.count_params()
     assert n_params == 35914, n_params
-    hist = model.fit(X_tr, y_tr, epochs=30, batch_size=32,
-                     validation_split=0.1, verbose=2, shuffle=True)
+    hist = model.fit(X_aug, y_aug, epochs=30, batch_size=32,
+                     validation_data=(X_val, y_val), verbose=2, shuffle=True)
 
     probs = model.predict(X_te, verbose=0).astype(np.float64)
     pred = probs.argmax(1)
@@ -144,7 +179,9 @@ def train_digits():
     metrics = {
         "dataset": "scikit-learn UCI digits (8x8, 1797 images)",
         "train": int(len(y_tr)), "test": int(len(y_te)),
-        "validationSplit": 0.1, "epochs": 30, "batchSize": 32,
+        "validationSplit": 0.1, "validation": int(n_val), "epochs": 30, "batchSize": 32,
+        "augmentation": {"copies": COPIES, "synthetic": int(len(y_syn)), "fitImages": int(len(y_aug)),
+                         "what": "rotation +-14 deg, x/y scale, shear, 1px shift, stroke thickening or blur; training images only"},
         "trainableParams": int(n_params),
         "accuracy": float(acc), "macroPrecision": float(prec),
         "macroRecall": float(rec), "macroF1": float(f1),

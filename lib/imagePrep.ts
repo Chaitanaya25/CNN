@@ -19,6 +19,8 @@ export interface PrepResult {
   autoInverted: boolean;
   /** stroke bounding box in source pixels, if found */
   box: { x0: number; y0: number; x1: number; y1: number } | null;
+  /** true when the strokes split into two or more separate groups side by side */
+  multiple: boolean;
   reason?: string;
 }
 
@@ -61,9 +63,28 @@ function boxResample(
   return out;
 }
 
+/** In-place square max-filter (grey dilation), separable. */
+function dilate(v: Float32Array, w: number, h: number, r: number): void {
+  const tmp = new Float32Array(v.length);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let m = 0;
+      for (let k = Math.max(0, x - r); k <= Math.min(w - 1, x + r); k++) if (v[y * w + k] > m) m = v[y * w + k];
+      tmp[y * w + x] = m;
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let m = 0;
+      for (let k = Math.max(0, y - r); k <= Math.min(h - 1, y + r); k++) if (tmp[k * w + x] > m) m = tmp[k * w + x];
+      v[y * w + x] = m;
+    }
+  }
+}
+
 export function prepareGray(gray: Float32Array, w: number, h: number, opt: PrepOptions): PrepResult {
   const empty = (reason: string, autoInverted = false): PrepResult => ({
-    ok: false, pixels: new Float32Array(N * N), inverted: false, autoInverted, box: null, reason,
+    ok: false, pixels: new Float32Array(N * N), inverted: false, autoInverted, box: null, multiple: false, reason,
   });
   if (w < 2 || h < 2) return empty("The image is too small.");
 
@@ -100,14 +121,21 @@ export function prepareGray(gray: Float32Array, w: number, h: number, opt: PrepO
     v[i] = t < 0.05 ? 0 : t; // knock out paper texture and noise
   }
 
-  // 3. bounding box of stroke pixels
+  // 3. bounding box of stroke pixels, then thicken thin strokes
   let bx0 = 0, by0 = 0, bx1 = w, by1 = h;
   let box: PrepResult["box"] = null;
-  if (opt.autoCrop) {
+  let multiple = false;
+  {
     const rows = new Uint32Array(h), cols = new Uint32Array(w);
+    let area = 0, edge = 0;
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
-        if (v[y * w + x] > 0.4) { rows[y]++; cols[x]++; }
+        if (v[y * w + x] > 0.4) {
+          rows[y]++; cols[x]++; area++;
+          if (x === 0 || y === 0 || x === w - 1 || y === h - 1 ||
+              v[y * w + x - 1] <= 0.4 || v[y * w + x + 1] <= 0.4 ||
+              v[(y - 1) * w + x] <= 0.4 || v[(y + 1) * w + x] <= 0.4) edge++;
+        }
       }
     }
     const need = 2;
@@ -116,11 +144,28 @@ export function prepareGray(gray: Float32Array, w: number, h: number, opt: PrepO
     let x0 = 0; while (x0 < w && cols[x0] < need) x0++;
     let x1 = w - 1; while (x1 >= 0 && cols[x1] < need) x1--;
     if (y1 < y0 || x1 < x0) return empty("Could not find any strokes. Try the Invert toggle, or a clearer picture.", autoInverted);
-    // no extra margin: UCI digits fill the frame, so a padded crop reads as a smaller digit
-    const pad = 0;
-    bx0 = Math.max(0, x0 - pad); by0 = Math.max(0, y0 - pad);
-    bx1 = Math.min(w, x1 + 1 + pad); by1 = Math.min(h, y1 + 1 + pad);
-    box = { x0, y0, x1: x1 + 1, y1: y1 + 1 };
+    const side = Math.max(x1 - x0 + 1, y1 - y0 + 1);
+
+    // two digits side by side show up as an empty vertical strip between them
+    const gapMin = Math.max(3, Math.round(side * 0.08));
+    let run = 0, groups = 1, seen = false;
+    for (let x = x0; x <= x1; x++) {
+      if (cols[x] === 0) run++;
+      else { if (run >= gapMin && seen) groups++; run = 0; seen = true; }
+    }
+    multiple = groups > 1;
+
+    // UCI strokes are ~18% of the digit height; thin pen lines vanish when averaged to 8x8
+    const strokeW = edge > 0 ? (2 * area) / edge : 0;
+    const r = Math.max(0, Math.min(Math.round(side * 0.1), Math.round((0.14 * side - strokeW) / 2)));
+    if (r > 0) dilate(v, w, h, r);
+
+    const m = opt.autoCrop ? r : 0;
+    if (opt.autoCrop) {
+      bx0 = Math.max(0, x0 - m); by0 = Math.max(0, y0 - m);
+      bx1 = Math.min(w, x1 + 1 + m); by1 = Math.min(h, y1 + 1 + m);
+      box = { x0, y0, x1: x1 + 1, y1: y1 + 1 };
+    }
   }
 
   // 4. scale the longest side to 8px with a box filter. (The brief suggested ~7px, but the
@@ -128,8 +173,11 @@ export function prepareGray(gray: Float32Array, w: number, h: number, opt: PrepO
   const cw = bx1 - bx0, ch = by1 - by0;
   const target = 8;
   const scale = target / Math.max(cw, ch);
-  const tw = Math.max(1, Math.min(N, Math.round(cw * scale)));
+  let tw = Math.max(1, Math.min(N, Math.round(cw * scale)));
   const th = Math.max(1, Math.min(N, Math.round(ch * scale)));
+  // UCI digits are rarely narrower than 5px unless they are a 1; widen moderately narrow ones
+  // (a drawn 4 or 9 otherwise collapses into a thin, ambiguous column)
+  if (opt.autoCrop && th >= 7 && cw / ch >= 0.36 && tw < 5) tw = 5;
   const small = boxResample(v, w, bx0, by0, bx1, by1, tw, th);
 
   // use the full 0..1 range again after averaging thin strokes
@@ -157,7 +205,7 @@ export function prepareGray(gray: Float32Array, w: number, h: number, opt: PrepO
       if (px >= 0 && px < N && py >= 0 && py < N) pixels[py * N + px] = small[y * tw + x];
     }
   }
-  return { ok: true, pixels, inverted, autoInverted, box };
+  return { ok: true, pixels, inverted, autoInverted, box, multiple };
 }
 
 // ---------------- browser helpers ----------------

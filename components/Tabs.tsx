@@ -34,7 +34,7 @@ export function Tabs({
   }
 
   return (
-    <div role="tablist" aria-label={label} className="relative flex border-b border-rule">
+    <div role="tablist" aria-label={label} className="relative grid grid-cols-3 border-b border-rule sm:flex">
       {tabs.map((t, i) => (
         <button
           key={t.id}
@@ -46,7 +46,7 @@ export function Tabs({
           tabIndex={value === t.id ? 0 : -1}
           onClick={() => onChange(t.id)}
           onKeyDown={(e) => onKey(e, i)}
-          className={`px-4 py-2.5 text-sm font-medium transition-colors first:pl-0 ${value === t.id ? "text-ink" : "text-mute hover:text-ink"}`}
+          className={`min-h-11 px-4 py-2.5 text-center text-sm font-medium transition-colors sm:text-left sm:first:pl-0 ${value === t.id ? "text-ink" : "text-mute hover:text-ink"}`}
         >
           {t.label}
         </button>

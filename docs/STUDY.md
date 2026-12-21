@@ -39,5 +39,8 @@ For the 10 digits, macro precision/recall/F1 compute each class separately and a
 - The spam tokeniser is a maximal run of 2+ word characters, lowercased; JS `\w` is ASCII only, so the code uses unicode letter and digit classes.
 - The training script saves reference outputs. `npm run test:parity` compares them with the TypeScript implementation on every test example.
 
-## 10. Image preparation
+## 10. Augmentation and synthetic data
+Data augmentation creates altered copies of training images (small rotations, scaling, shear, shifts, thicker or blurrier strokes) so the network sees more variety than the original 1,437 scans. It must be applied to fitting data only, never to validation or test data. This project also adds synthetic stroke-drawn digits, rendered the same way the UCI bitmaps were made (fit into 32×32, sum 4×4 blocks), to cover styles such as the open-top 4. The result is a model that handles hand-drawn input better, at the cost that the training set is no longer purely the UCI scans.
+
+## 11. Image preparation
 The CNN was trained on bright strokes on a dark background, 8×8. A photo is greyscaled, auto-inverted (if the border is brighter than the strokes), contrast-stretched (2nd to 98th percentile), cropped to the strokes, area-averaged down so the longest side is 8 pixels, and centred. This is the weakest link: the model is only ever as good as the 8×8 picture it is given.

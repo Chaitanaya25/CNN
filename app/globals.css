@@ -16,6 +16,8 @@
 
 html { background: var(--color-paper); }
 body {
+  min-height: 100dvh;
+  padding-bottom: env(safe-area-inset-bottom);
   background: var(--color-paper);
   color: var(--color-ink);
   font-family: var(--font-sans);
@@ -77,6 +79,21 @@ body {
 .chip[aria-pressed="true"] { background: var(--color-ink); color: var(--color-paper); border-color: var(--color-ink); }
 
 .bar-fill { transition: width 200ms ease-out; }
+}
+
+/* Touch screens: bigger targets, 16px inputs (stops iOS zooming on focus), calmer long-press. */
+@media (pointer: coarse) {
+  .btn { min-height: 44px; padding: 0.55rem 1.1rem; font-size: 0.95rem; }
+  .chip { min-height: 40px; min-width: 40px; font-size: 0.8125rem; padding: 0.35rem 0.75rem; }
+  .label { font-size: 0.75rem; }
+  textarea, input[type="text"] { font-size: 16px !important; }
+  input[type="checkbox"] { width: 1.35rem !important; height: 1.35rem !important; }
+  canvas { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+  button { -webkit-tap-highlight-color: transparent; }
+}
+/* A phone asking for the "desktop site" reports a ~980px viewport; scale the type up so it stays readable there. */
+@media (pointer: coarse) and (min-width: 700px) and (max-width: 1279px) {
+  html { font-size: 20px; }
 }
 
 @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(350%); } }

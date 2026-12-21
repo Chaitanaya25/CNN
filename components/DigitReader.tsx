@@ -95,6 +95,7 @@ export function DigitReader() {
   const cnnRef = useRef<DigitCnn | null>(null);
   const ticket = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
 
   const run = useCallback(async (src: Source | null, flipV: boolean, cropV: boolean) => {
     const id = ++ticket.current;
@@ -202,6 +203,17 @@ export function DigitReader() {
     return a.slice(0, 24);
   }, [samples, filter, seed]);
 
+  // on a phone the result sits below the input; bring it into view when a new reading lands
+  useEffect(() => {
+    const el = resultRef.current;
+    if (!outcome || !el) return;
+    const r = el.getBoundingClientRect();
+    if (r.top > window.innerHeight * 0.6) {
+      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+    }
+  }, [outcome]);
+
   const best = outcome ? argmax(outcome.probs) : -1;
   const conf = outcome ? outcome.probs[best] : 0;
   const sure = conf >= CONFIDENT;
@@ -259,7 +271,7 @@ export function DigitReader() {
             {samplesErr && <p role="alert" className="mt-3 border-l-2 border-accent pl-3 text-sm">{samplesErr}</p>}
             {!samples && !samplesErr && <p className="mt-4 text-sm text-mute" aria-live="polite">Loading samples…</p>}
             {samples && (
-              <ul className="mt-3 grid grid-cols-6 gap-1.5">
+              <ul className="mt-3 grid grid-cols-4 gap-2 min-[420px]:grid-cols-6 sm:gap-1.5">
                 {visible.map((s) => {
                   const on = source?.kind === "sample" && source.sample.id === s.id;
                   return (
@@ -283,7 +295,7 @@ export function DigitReader() {
         </div>
 
         {/* ---------- result ---------- */}
-        <div aria-live="polite" aria-atomic="false" className="min-h-[22rem] border-t border-rule pt-6 @2xl:border-l @2xl:border-t-0 @2xl:pl-10 @2xl:pt-0">
+        <div ref={resultRef} aria-live="polite" aria-atomic="false" className="scroll-mt-4 @2xl:min-h-[22rem] border-t border-rule pt-6 @2xl:border-l @2xl:border-t-0 @2xl:pl-10 @2xl:pt-0">
           {phase === "loading" && (
             <div role="status" className="max-w-xs pt-2">
               <p className="num text-sm">Loading the model (about 330 KB)…</p>
@@ -302,20 +314,20 @@ export function DigitReader() {
           )}
 
           {phase === "idle" && !outcome && (
-            <div className="flex h-full flex-col justify-center">
-              <p className="font-serif text-[7rem] leading-none text-rule-strong" aria-hidden>—</p>
-              <p className="mt-3 max-w-xs text-sm text-mute">Nothing to read yet. Upload a picture, draw a digit, or pick one from the dataset.</p>
+            <div className="flex flex-col justify-center @2xl:h-full">
+              <p className="hidden font-serif text-[7rem] leading-none text-rule-strong @2xl:block" aria-hidden>—</p>
+              <p className="max-w-xs text-sm text-mute @2xl:mt-3">Nothing to read yet. Upload a picture, draw a digit, or pick one from the dataset.</p>
             </div>
           )}
 
           {outcome && phase !== "loading" && phase !== "error" && (
             <div>
-              <div className="flex items-end gap-6">
+              <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
                 {sure ? (
-                  <p className="font-serif text-[8.5rem] font-medium leading-[0.85] text-accent" style={{ fontVariationSettings: '"opsz" 144' }}
+                  <p className="font-serif text-[7rem] font-medium leading-[0.85] text-accent sm:text-[8.5rem]" style={{ fontVariationSettings: '"opsz" 144' }}
                     aria-label={`Predicted digit ${best}`}>{best}</p>
                 ) : (
-                  <p className="font-serif text-6xl italic leading-none">Not sure</p>
+                  <p className="font-serif text-5xl italic leading-none sm:text-6xl">Not sure</p>
                 )}
                 <div className="pb-1">
                   <p className="label">{sure ? "Confidence" : "Closest guess"}</p>
@@ -328,6 +340,18 @@ export function DigitReader() {
 
               {!sure && (
                 <p className="mt-3 max-w-md text-sm">The model is not confident about this one, so it is not going to pretend. A thicker, more centered digit usually helps.</p>
+              )}
+
+              {sure && top3[1].p >= 0.15 && (
+                <p className="mt-3 max-w-md border-l-2 border-ink pl-3 text-sm">
+                  Close call: {top3[1].d} is also likely ({(top3[1].p * 100).toFixed(0)}%). At 8×8 pixels some digits look alike, 4 and 9 for example.
+                </p>
+              )}
+
+              {outcome.prep?.multiple && (
+                <p className="mt-3 max-w-md border-l-2 border-ink pl-3 text-sm">
+                  This looks like more than one digit. The model reads a single digit at a time, so clear the pad and try one.
+                </p>
               )}
 
               {sampleTruth && (

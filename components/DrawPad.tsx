@@ -21,12 +21,12 @@ export function DrawPad({ onChange }: { onChange: (c: HTMLCanvasElement | null) 
     g.fillRect(0, 0, SIZE, SIZE);
     g.strokeStyle = INK;
     g.fillStyle = INK;
-    g.lineWidth = 22;
+    g.lineWidth = 26;
     g.lineCap = "round";
     g.lineJoin = "round";
     for (const s of strokes.current) {
       if (s.length === 1) {
-        g.beginPath(); g.arc(s[0].x, s[0].y, 11, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.arc(s[0].x, s[0].y, 13, 0, Math.PI * 2); g.fill();
         continue;
       }
       g.beginPath();
@@ -77,14 +77,14 @@ export function DrawPad({ onChange }: { onChange: (c: HTMLCanvasElement | null) 
         width={SIZE}
         height={SIZE}
         aria-label="Drawing area. Draw one digit with a mouse, finger or stylus."
-        className="block aspect-square w-full max-w-[280px] cursor-crosshair border border-rule-strong bg-card"
+        className="block aspect-square w-full max-w-[340px] cursor-crosshair border border-rule-strong bg-card"
         style={{ touchAction: "none" }}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={up}
       />
-      <div className="mt-2 flex gap-2">
+      <div className="mt-3 flex gap-2">
         <button type="button" className="btn" disabled={count === 0}
           onClick={() => { strokes.current.pop(); paint(); emit(); }}>Undo</button>
         <button type="button" className="btn" disabled={count === 0}

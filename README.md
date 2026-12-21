@@ -14,11 +14,11 @@ There is no backend. Pictures and text never leave your device: the models are J
 
 | Model | Test accuracy | Notes |
 | --- | --- | --- |
-| Digit CNN (35,914 parameters) | 98.06% | 353 of 360 test digits, macro F1 98.03% |
+| Digit CNN (35,914 parameters) | 99.17% | 357 of 360 test digits, macro F1 99.16% |
 | Naive Bayes (spam) | 98.48% | spam recall 91.28%, precision 97.14% |
 | Linear SVM (spam) | 98.39% | spam recall 89.93%, precision 97.81% |
 
-These come from `public/models/metrics.json`, which `ml/train.py` writes. The digit result matches my internship report (98.06%). The spam numbers differ slightly from the report because the dataset file I could download has 5,574 rows (4,827 ham, 747 spam) and the split and vectoriser settings produce a slightly different test set.
+These come from `public/models/metrics.json`, which `ml/train.py` writes. The first version of the CNN, trained exactly as in my internship report (no augmentation), scored 98.06%. I then changed the training so that hand-drawn digits work: the 1,293 fitting images are augmented 30 times (small rotations, scaling, shear, shifts, stroke thickness) and 2,600 synthetic stroke-drawn digits are added (`ml/strokes.py`, 26 hand-writing styles rendered the way the UCI bitmaps were made). Validation and test images are never augmented, and the 360 test images are the same as before. The spam numbers differ slightly from the report because the dataset file I could download has 5,574 rows (4,827 ham, 747 spam).
 
 ## How it works
 
@@ -55,9 +55,9 @@ Import the GitHub repository in Vercel, keep the framework preset as Next.js, le
 
 ## Limitations
 
-- The digits are 8×8 UCI images, not 28×28 MNIST. Photos get squeezed to 8×8, so neat, thick, centred digits work best and messy handwriting is often wrong. Below 60% confidence the app says "Not sure".
+- The digits are 8×8 UCI images, not 28×28 MNIST. Open-top 4s and other unusual styles are still the likeliest to be misread. Photos get squeezed to 8×8, so neat, thick, centred digits work best and messy handwriting is often wrong. Below 60% confidence the app says "Not sure".
 - Spam recall is about 90%, so roughly 1 in 10 spam messages gets through. The data is English SMS from the 2000s; email, modern phishing and other languages are out of scope.
 - The test sets are small (360 digits, 149 spam messages), so differences of a point between models are mostly noise.
-- The image preparation step (auto-invert, crop, centre) is hand-tuned; it recovers about 94% of test digits after being turned into fake "photos", which is a sanity check and not a benchmark.
+- The image preparation step (auto-invert, crop, thicken, centre) is hand-tuned. `npm run` scripts `scripts/prep-check.ts` and `scripts/draw-check.ts` check it on fake photos of the test digits (99%) and on stroke-drawn digits (65 of 65). They are sanity checks, not benchmarks: real photos will do worse.
 
 More notes for study and interviews are in `docs/`.

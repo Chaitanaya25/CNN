@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 interface SpamBlock { accuracy: number; precision: number; recall: number; f1: number; confusionMatrix: number[][] }
 interface Metrics {
   digits: {
-    train: number; test: number; epochs: number; batchSize: number; trainableParams: number;
+    train: number; test: number; validation: number; augmentation: { copies: number; synthetic: number; fitImages: number }; epochs: number; batchSize: number; trainableParams: number;
     accuracy: number; macroPrecision: number; macroRecall: number; macroF1: number;
     confusionMatrix: number[][];
     history: { accuracy: number[]; val_accuracy: number[]; loss: number[]; val_loss: number[] };
@@ -67,7 +67,7 @@ export default function Results() {
             <Stat label="Macro F1" value={pct(d.macroF1)} />
           </div>
           <p className="num mt-4 text-xs text-mute">
-            {int(d.train)} train / {int(d.test)} test, stratified 80/20. {int(d.trainableParams)} trainable parameters. {d.epochs} epochs, batch {d.batchSize}, 10% of train held out for validation.
+            {int(d.train)} train / {int(d.test)} test, stratified 80/20. {int(d.trainableParams)} trainable parameters. {d.epochs} epochs, batch {d.batchSize}. {int(d.validation)} training images held out for validation; the rest are augmented {d.augmentation.copies}× (small rotations, scaling, shear, shifts, stroke thickness) and {int(d.augmentation.synthetic)} synthetic stroke-drawn digits are added, {int(d.augmentation.fitImages)} fitting images in total. Validation and test images are never augmented.
           </p>
 
           <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
